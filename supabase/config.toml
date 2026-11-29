@@ -1,0 +1,4 @@
+project_id = "notionary-widgets"
+
+[functions.notionary-login]
+verify_jwt = false

@@ -19,7 +19,6 @@ let listOpen = false;
 let busy = false;
 let refreshNumber = 0;
 let editSong = null;
-let codeEmail = '';
 let mediaRequest = 0;
 let mediaExpires = 0;
 let preparingAudio = false;
@@ -512,42 +511,40 @@ function applySession(session) {
   if (user) refresh().catch((error) => status(error.message));
 }
 
-function authMode(email = '') {
-  codeEmail = email;
-  authForm.elements.email.readOnly = Boolean(email);
-  authForm.elements.code.value = '';
-  authForm.elements.code.required = Boolean(email);
-  byId('code-field').hidden = !email;
-  byId('resend').hidden = !email;
-  byId('auth-submit').textContent = email ? '로그인' : '코드 보내기';
-}
-
-async function handleAuth(resend = false) {
+async function handleAuth() {
   const submit = byId('auth-submit');
   if (submit.disabled) return;
   const feedback = byId('auth-status');
-  const email = codeEmail || authForm.elements.email.value.trim();
-  const code = authForm.elements.code.value.trim();
+  const username = authForm.elements.username.value.trim();
+  const password = authForm.elements.password.value;
+  if (!username) {
+    feedback.textContent = '아이디를 입력해 주세요.';
+    return;
+  }
   feedback.textContent = '';
   submit.disabled = true;
-  byId('resend').disabled = true;
   try {
-    if (codeEmail && !resend) {
-      const { data, error } = await db.auth.verifyOtp({ email, token: code, type: 'email' });
-      if (error) throw error;
-      applySession(data.session);
-    } else {
-      const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-      if (error) throw error;
-      authMode(email);
-      feedback.textContent = '이메일로 받은 인증 코드를 입력하세요.';
-      authForm.elements.code.focus();
+    const response = await fetch(`${projectUrl}/functions/v1/notionary-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: publishableKey },
+      body: JSON.stringify({ username, password }),
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      feedback.textContent = response.status === 401 ? '아이디 또는 비밀번호를 확인해 주세요.'
+        : response.status === 429 ? '로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.'
+          : '로그인 서비스에 연결할 수 없습니다. 배포 설정을 확인해 주세요.';
+      return;
     }
-  } catch (error) {
-    feedback.textContent = error.message;
+    const { access_token, refresh_token } = await response.json();
+    const { data, error } = await db.auth.setSession({ access_token, refresh_token });
+    if (error || !data.session) throw error || new Error('Missing login session');
+    authForm.reset();
+    applySession(data.session);
+  } catch {
+    feedback.textContent = '로그인 연결을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
     submit.disabled = false;
-    byId('resend').disabled = false;
   }
 }
 
@@ -562,7 +559,6 @@ byId('account').addEventListener('click', () => {
   }
   resetAudio();
   authForm.reset();
-  authMode();
   byId('auth-status').textContent = '';
   byId('auth').showModal();
 });
@@ -570,7 +566,29 @@ authForm.addEventListener('submit', (event) => {
   event.preventDefault();
   handleAuth();
 });
-byId('resend').addEventListener('click', () => handleAuth(true));
+byId('password-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const feedback = byId('password-status');
+  const submit = byId('password-submit');
+  if (submit.disabled) return;
+  if (form.elements.password.value !== form.elements.confirmPassword.value) {
+    feedback.textContent = '두 비밀번호가 일치하지 않습니다.';
+    return;
+  }
+  submit.disabled = true;
+  try {
+    const { error } = await db.auth.updateUser({ password: form.elements.password.value });
+    if (error) throw error;
+    form.reset();
+    byId('password-setup').close();
+    status('비밀번호를 저장했습니다.');
+  } catch (error) {
+    feedback.textContent = error.message || '비밀번호를 저장하지 못했습니다.';
+  } finally {
+    submit.disabled = false;
+  }
+});
 byId('add').addEventListener('click', () => openEditor());
 byId('sync').addEventListener('click', () => change(async () => {
   await refresh();
@@ -649,12 +667,12 @@ byId('seek').addEventListener('change', (event) => {
 byId('play').addEventListener('click', togglePlayback);
 document.querySelectorAll('[data-close]').forEach((control) => {
   control.addEventListener('click', () => {
-    if (!busy && !byId('auth-submit').disabled) control.closest('dialog').close();
+    if (!busy && !byId('auth-submit').disabled && !byId('password-submit').disabled) control.closest('dialog').close();
   });
 });
 document.querySelectorAll('dialog').forEach((dialog) => {
   dialog.addEventListener('cancel', (event) => {
-    if (busy || byId('auth-submit').disabled) event.preventDefault();
+    if (busy || byId('auth-submit').disabled || byId('password-submit').disabled) event.preventDefault();
   });
 });
 document.addEventListener('visibilitychange', () => {
@@ -662,5 +680,12 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(() => { if (videoId()) updateTransport(); }, 350);
 render();
-if (db) db.auth.onAuthStateChange((_event, session) => setTimeout(() => applySession(session), 0));
+if (db) db.auth.onAuthStateChange((event, session) => setTimeout(() => {
+  applySession(session);
+  if (event === 'PASSWORD_RECOVERY' && session) {
+    byId('password-form').reset();
+    byId('password-status').textContent = '';
+    if (!byId('password-setup').open) byId('password-setup').showModal();
+  }
+}, 0));
 else status('Supabase에 연결하지 못했습니다. 네트워크를 확인한 후 페이지를 새로고침해 주세요.');

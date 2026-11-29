@@ -61,14 +61,25 @@
     <dialog id="auth">
       <form id="auth-form">
         <h2>로그인</h2>
-        <label>이메일<input name="email" type="email" autocomplete="email" required></label>
-        <label id="code-field" hidden>이메일 인증 코드<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}"></label>
+        <label>아이디<input name="username" autocomplete="username" maxlength="64" required></label>
+        <label>비밀번호<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
         <p id="auth-status" role="status"></p>
         <p class="note"><a href="./privacy.html">개인정보 안내</a></p>
         <div class="actions">
           <button type="button" data-close>닫기</button>
-          <button id="resend" type="button" hidden>코드 다시 보내기</button>
-          <button id="auth-submit">코드 보내기</button>
+          <button id="auth-submit">로그인</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="password-setup">
+      <form id="password-form">
+        <h2>새 비밀번호 설정</h2>
+        <label>새 비밀번호<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+        <label>비밀번호 확인<input name="confirmPassword" type="password" autocomplete="new-password" maxlength="256" required></label>
+        <p id="password-status" role="status"></p>
+        <div class="actions">
+          <button type="button" data-close>닫기</button>
+          <button id="password-submit">저장</button>
         </div>
       </form>
     </dialog>

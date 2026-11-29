@@ -11,20 +11,14 @@
 ## Supabase 설정
 
 1. YouTube 기능은 기존 `songs.youtube_url`을 재사용하므로 전용 마이그레이션이 없습니다. 기존 프로젝트에서는 아래 읽기 전용 점검을 먼저 실행하세요. `audio_url`과 `audio_path` 또는 `song-audio`가 빠져 있거나 해당 정책이 없다면 `20261130000100_notionary_audio.sql`을 실행합니다. 이 SQL은 기존 버킷이 있으면 설정을 갱신합니다. 새 프로젝트에서는 두 파일을 번호 순서대로 실행합니다. 기존 프로젝트에 `notionary_move_song`이 없다면 먼저 기존 스키마와 정책을 검토한 뒤 `20261130000000_notionary_music.sql`을 적용합니다.
-2. **Authentication → Users**에서 로그인할 이메일 계정을 관리자 권한으로 생성하고 이메일을 확인된 상태로 설정합니다. 위젯은 이미 생성된 계정에만 일회용 코드를 요청합니다. 이 프로젝트도 개인용으로만 쓰고 있다면 공개 회원 가입을 끌 수 있습니다.
-3. **Authentication → Email Templates → Magic Link** 본문에 아래 템플릿을 사용합니다. 같은 프로젝트의 다른 앱에서 매직 링크를 사용 중이면 기존 링크를 유지하고 코드 문단만 추가합니다.
-
-   ```html
-   <h2>NOTIONARY 로그인</h2>
-   <p>일회용 인증 코드 <strong>{{ .Token }}</strong></p>
-   ```
-
-4. 기본 이메일 서비스는 프로젝트 팀에 등록된 이메일 주소로만 발송하며 발송량에 제한이 있습니다. 다른 주소로 로그인하려면 프로젝트에 사용자 지정 SMTP를 연결합니다.
-5. 앱에서 이메일 코드를 받아 로그인합니다. 오디오 파일과 직접 주소로 곡을 각각 추가한 뒤 재생, 썸네일 업로드와 교체, 순서 변경, 삭제를 확인합니다. 다른 브라우저에서 같은 계정으로 로그인해 변경을 확인합니다. 다른 계정이 있다면 비공개 파일과 곡에 접근할 수 없는지도 확인합니다.
+2. Supabase **Edge Functions**에서 **Deploy a new function → Via Editor**를 선택합니다. 함수 이름을 `notionary-login`으로 지정하고 `supabase/functions/notionary-login/index.ts` 내용을 넣어 배포합니다. 함수 상세에서 **JWT verification**을 끕니다. 이 함수는 로그인하기 전에 호출되며, 비밀번호는 Supabase Auth가 확인합니다.
+3. **Edge Functions → Secrets**에 `NOTIONARY_LOGIN_ID`와 `NOTIONARY_LOGIN_EMAIL`을 각각 추가합니다. 전자는 위젯에서 입력할 아이디이고, 후자는 **기존 재생목록이 연결된 Supabase Auth 사용자 이메일**입니다. 이메일과 비밀번호를 GitHub 파일에 넣을 필요가 없습니다. 함수는 GitHub Pages의 `https://chan4rest.github.io`에서 호출할 수 있게 설정되어 있습니다. 도메인을 바꾸면 함수의 `siteOrigin`도 바꿉니다.
+4. 기존 사용자에게 비밀번호가 있으면 해당 비밀번호로 로그인합니다. 이메일 코드로만 쓰던 사용자라면 처음 한 번 비밀번호를 설정합니다. **Authentication → URL Configuration**에서 기존 프로젝트 구성을 확인하고, 비밀번호 복구 링크가 배포한 위젯 주소 `https://chan4rest.github.io/notionary-widgets/music/`로 돌아오도록 설정합니다. 대시보드에서 보내는 복구 링크는 Site URL을 사용하므로, 이 프로젝트를 다른 앱과 공유한다면 Site URL을 변경하기 전에 해당 앱의 영향을 확인합니다. **Authentication → Users**에서 기존 사용자를 선택해 비밀번호 재설정 메일을 발송한 뒤, 링크를 열어 **새 비밀번호 설정**을 완료합니다.
+5. 별도 브라우저에서 새 아이디와 비밀번호로 로그인하고 기존 재생목록이 보이는지 확인합니다. 같은 Supabase 사용자를 연결하면 기존 곡과 업로드한 파일 접근 권한이 유지됩니다.
 
 웹 파일에는 브라우저용 Supabase 공개 키만 들어 있습니다. 재생목록 접근은 Supabase가 로그인 사용자별로 제한합니다. 업로드된 썸네일은 공개 주소를 아는 사람이 열 수 있습니다. 로그인 세션은 브라우저에 저장되므로 Notion에서 세션 보관이 제한되는 경우 GitHub Pages 주소를 브라우저 탭에서 열어 사용합니다.
 
-[Supabase 이메일 코드](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [기본 SMTP 제한](https://supabase.com/docs/guides/auth/auth-smtp)
+[Supabase 함수 배포](https://supabase.com/docs/guides/functions/quickstart-dashboard) · [함수 환경 변수](https://supabase.com/docs/guides/functions/secrets) · [비밀번호 로그인 및 재설정](https://supabase.com/docs/guides/auth/passwords)
 
 ## 재생 동작
 
