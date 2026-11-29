@@ -13,32 +13,34 @@
 <body>
   <main class="widget" aria-label="NOTIONARY 음악 플레이어" aria-describedby="flip-help" tabindex="0">
     <span id="flip-help" class="sr-only">우클릭, 길게 누르기 또는 Shift+F10으로 앞뒤를 전환합니다.</span>
-    <section id="now" class="panel" aria-label="현재 곡">
-      <div class="cover"><span aria-hidden="true">♫</span><img id="cover" alt="" hidden></div>
-      <div class="track-info">
-        <h2 id="title">선택된 곡 없음</h2>
-        <p id="artist">목록에서 로그인하세요</p>
-        <input id="seek" type="range" min="0" max="1" value="0" step="0.1" aria-label="재생 위치" disabled>
-        <div class="times"><span id="elapsed">0:00</span> / <span id="duration">0:00</span></div>
-      </div>
-    </section>
-    <section id="library" class="panel library" aria-label="재생목록" hidden>
-      <div class="library-heading">
-        <h2>Playlist</h2>
-        <button id="account" type="button">로그인</button>
-        <button id="sync" type="button" aria-label="새로고침" title="새로고침">↻</button>
-        <button id="add" type="button" aria-label="곡 추가" title="곡 추가">＋</button>
-      </div>
-      <p id="empty"></p>
-      <ol id="songs"></ol>
-    </section>
-    <section id="youtube" class="panel youtube" aria-label="YouTube 공식 플레이어" hidden>
-      <p id="youtube-empty">재생목록에서 YouTube 곡을 선택하세요.</p>
-      <div id="youtube-slot"></div>
-      <div id="youtube-links" class="youtube-links" hidden>
-        <span><a id="youtube-external" target="_blank" rel="noopener">YouTube에서 열기</a> · <a href="https://www.youtube.com/t/terms">이용약관</a> · <a href="./privacy.html">개인정보</a></span>
-      </div>
-    </section>
+    <div id="card-stage" data-view="now">
+      <section id="now" class="panel" aria-label="현재 곡">
+        <div class="cover"><span aria-hidden="true">♫</span><img id="cover" alt="" hidden></div>
+        <div class="track-info">
+          <h2 id="title" class="marquee"><span id="title-text" class="marquee-track">선택된 곡 없음</span></h2>
+          <p id="artist">목록에서 로그인하세요</p>
+          <input id="seek" type="range" min="0" max="1" value="0" step="0.1" aria-label="재생 위치" disabled>
+          <div class="times"><span id="elapsed" aria-label="현재 재생 시간">0:00</span><span id="duration" aria-label="곡 전체 길이">0:00</span></div>
+        </div>
+      </section>
+      <section id="library" class="panel library" aria-label="재생목록" hidden>
+        <div class="library-heading">
+          <h2>Playlist</h2>
+          <button id="account" type="button">로그인</button>
+          <button id="edit-list" type="button" aria-pressed="false">편집</button>
+          <button id="add" type="button" aria-label="곡 추가" title="곡 추가">＋</button>
+        </div>
+        <p id="empty"></p>
+        <ol id="songs"></ol>
+      </section>
+      <section id="youtube" class="panel youtube" aria-label="YouTube 공식 플레이어" hidden>
+        <p id="youtube-empty">재생목록에서 YouTube 곡을 선택하세요.</p>
+        <div id="youtube-slot"></div>
+        <div id="youtube-links" class="youtube-links" hidden>
+          <span><a id="youtube-external" target="_blank" rel="noopener">YouTube에서 열기</a> · <a href="https://www.youtube.com/t/terms">이용약관</a> · <a href="./privacy.html">개인정보</a></span>
+        </div>
+      </section>
+    </div>
     <nav class="controls" aria-label="재생 조작">
       <button id="play" aria-label="재생" title="재생" disabled>
         <svg id="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5 19 12 8 18.5Z"/></svg>

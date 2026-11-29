@@ -7,6 +7,8 @@ const authForm = byId('auth-form');
 const songForm = byId('song-form');
 const audio = byId('audio');
 const widget = document.querySelector('.widget');
+const cardStage = byId('card-stage');
+const songList = byId('songs');
 const thumbnailTypes = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
 };
@@ -16,6 +18,7 @@ let user = null;
 let songs = [];
 let currentId = null;
 let listOpen = false;
+let editingList = false;
 let busy = false;
 let refreshNumber = 0;
 let editSong = null;
@@ -25,10 +28,38 @@ let preparingAudio = false;
 let backFace = false;
 let shuffled = false;
 let repeatTrack = false;
+let flipAnimation;
 
-function status(message = '') {
-  byId('status').textContent = message;
-  byId('status').hidden = !message;
+const marqueeObserver = new ResizeObserver((entries) => {
+  const titles = new Set(entries.map(({ target }) => target.closest('.marquee')));
+  for (const title of titles) {
+    const track = title.firstElementChild;
+    const distance = title.clientWidth ? track.offsetWidth - title.clientWidth : 0;
+    title.toggleAttribute('data-overflow', distance > 1);
+    if (distance > 1) {
+      title.style.setProperty('--scroll-distance', `${-distance}px`);
+      title.style.setProperty('--scroll-time', `${Math.max(3.5, 2 + distance / 36)}s`);
+    }
+  }
+});
+
+let statusTimer;
+function status(message = '', { autoDismiss = false } = {}) {
+  clearTimeout(statusTimer);
+  const notice = byId('status');
+  notice.classList.remove('fading');
+  notice.textContent = message;
+  notice.hidden = !message;
+  if (!message || !autoDismiss) return;
+
+  statusTimer = setTimeout(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      status();
+      return;
+    }
+    notice.classList.add('fading');
+    statusTimer = setTimeout(() => status(), 350);
+  }, 2000);
 }
 
 function imageUrl(value) {
@@ -63,7 +94,7 @@ function button(label, accessibleName, action, disabled = false) {
   element.setAttribute('aria-label', accessibleName);
   element.title = accessibleName;
   element.disabled = disabled;
-  element.addEventListener('click', action);
+  if (action) element.addEventListener('click', action);
   return element;
 }
 
@@ -83,9 +114,10 @@ function render() {
   byId('now').hidden = listOpen || backFace;
   byId('library').hidden = !listOpen || backFace;
   byId('youtube').hidden = !backFace;
+  cardStage.dataset.view = backFace ? 'youtube' : listOpen ? 'library' : 'now';
   byId('youtube-empty').hidden = Boolean(video);
   byId('playlist').setAttribute('aria-expanded', String(listOpen && !backFace));
-  byId('title').textContent = selected?.title || '선택된 곡 없음';
+  byId('title-text').textContent = selected?.title || '선택된 곡 없음';
   const hasAudio = Boolean(video || selected?.audio_path || directAudioUrl(selected?.audio_url));
   byId('artist').textContent = selected
     ? [selected.artist, hasAudio ? '' : '오디오 등록 필요'].filter(Boolean).join(' · ')
@@ -93,15 +125,22 @@ function render() {
   setImage(byId('cover'), selected?.thumbnail_url);
   byId('play').disabled = !hasAudio || preparingAudio;
   byId('add').disabled = !user || busy;
-  byId('sync').disabled = !user || busy;
+  const editList = byId('edit-list');
+  editList.disabled = !user || busy || (!songs.length && !editingList);
+  editList.textContent = editingList ? '완료' : '편집';
+  editList.setAttribute('aria-pressed', String(editingList));
   byId('empty').hidden = songs.length > 0;
   byId('empty').textContent = user ? '저장된 곡이 없습니다.' : '로그인하면 저장한 곡이 표시됩니다.';
-  byId('songs').replaceChildren(...songs.map((song, i) => {
+  songList.replaceChildren(...songs.map((song, i) => {
     const row = document.createElement('li');
-    const select = button('', `${song.title} · ${song.artist} 선택`, () => {
+    const video = videoId(song);
+    const hasSource = Boolean(video || song.audio_path || directAudioUrl(song.audio_url));
+    const select = button('', `${song.title} · ${song.artist} ${hasSource ? '재생' : '선택'}`, () => {
       selectSong(song.id);
       byId('play').focus();
-    });
+      const playing = video ? youtubePlayback.playing() : !audio.paused;
+      if (hasSource && !playing) togglePlayback();
+    }, editingList);
     select.className = 'song';
     if (song.id === currentId) select.setAttribute('aria-current', 'true');
     const artwork = document.createElement('span');
@@ -114,49 +153,55 @@ function render() {
     img.loading = 'lazy';
     setImage(img, song.thumbnail_url);
     const details = document.createElement('span');
+    details.className = 'song-info';
     const name = document.createElement('span');
+    const nameText = document.createElement('span');
     const artist = document.createElement('span');
-    name.className = 'song-name';
+    name.className = 'song-name marquee';
+    nameText.className = 'marquee-track';
     artist.className = 'song-artist';
-    name.textContent = song.title;
+    nameText.textContent = song.title;
+    name.append(nameText);
     artist.textContent = videoId(song) ? `${song.artist} · YouTube` : song.artist;
     details.append(name, artist);
     artwork.append(symbol, img);
     select.append(artwork, details);
-    const options = document.createElement('details');
-    const more = document.createElement('summary');
-    more.textContent = '···';
-    more.setAttribute('aria-label', `${song.title} 관리`);
-    const actions = document.createElement('div');
-    actions.className = 'song-actions';
-    actions.append(
-      button('↑', `${song.title} 위로`, () => moveSong(song, -1), busy || i === 0),
-      button('↓', `${song.title} 아래로`, () => moveSong(song, 1), busy || i === songs.length - 1),
-      button('수정', `${song.title} 수정`, () => openEditor(song), busy),
-      button('삭제', `${song.title} 삭제`, () => deleteSong(song), busy));
-    options.append(more, actions);
-    const hasSource = Boolean(videoId(song) || song.audio_path || directAudioUrl(song.audio_url));
-    const play = button('▶', `${song.title} 재생`, () => {
-      selectSong(song.id);
-      byId('play').focus();
-      if (videoId()) {
-        if (!youtubePlayback.playing()) youtubePlayback.play(videoId());
-      } else if (audio.paused) {
-        togglePlayback();
-      }
-    }, !hasSource);
-    play.className = 'song-play';
-    row.append(select, play, options);
+    row.append(select);
+    if (editingList) {
+      const handle = button('⠿', `${song.title} 순서 이동. 위아래 화살표 키 사용 가능`, null, busy || songs.length < 2);
+      handle.className = 'song-grab';
+      handle.addEventListener('pointerdown', (event) => dragSong(event, row, song));
+      handle.addEventListener('keydown', (event) => {
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key) || busy) return;
+        event.preventDefault();
+        const down = event.key === 'ArrowDown';
+        const anchor = songs[i + (down ? 1 : -1)];
+        if (anchor) moveSong(song, anchor, down);
+      });
+      const edit = button('✎', `${song.title} 수정`, () => openEditor(song), busy);
+      const remove = button('×', `${song.title} 삭제`, () => deleteSong(song), busy);
+      edit.className = 'song-edit';
+      remove.className = 'song-remove';
+      row.prepend(handle);
+      row.append(edit, remove);
+    }
     return row;
   }));
+  marqueeObserver.disconnect();
+  widget.querySelectorAll('.marquee').forEach((title) => {
+    marqueeObserver.observe(title);
+    marqueeObserver.observe(title.firstElementChild);
+  });
   updateTransport();
 }
 
 function selectSong(id) {
+  flipAnimation?.cancel();
   if (id !== currentId) resetPlayback();
   currentId = id;
   backFace = false;
   listOpen = false;
+  editingList = false;
   status();
   render();
 }
@@ -181,25 +226,49 @@ function resetAudio() {
 }
 
 function resetPlayback() {
+  flipAnimation?.cancel();
   resetAudio();
   youtubePlayback.close();
   backFace = false;
 }
 
-function flip() {
+async function flip() {
+  if (flipAnimation) return;
   const id = videoId();
   if (!backFace && id && widget.clientWidth < 220) {
     status('YouTube 재생에는 최소 200×200px의 플레이어 공간이 필요합니다.');
     return;
   }
-  backFace = !backFace;
-  status();
-  render();
-  if (backFace && id) youtubePlayback.open(id);
-  // Keep the live iframe out of the animation.
-  const panel = byId(backFace ? 'youtube-links' : listOpen ? 'library' : 'now');
-  panel.classList.remove('turning');
-  requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('turning')));
+  const direction = backFace ? -1 : 1;
+  const face = (degrees) => `perspective(850px) rotateY(${degrees}deg)`;
+  const switchFace = () => {
+    backFace = !backFace;
+    status();
+    render();
+    if (backFace && id) youtubePlayback.open(id);
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !cardStage.animate) {
+    switchFace();
+    return;
+  }
+  try {
+    flipAnimation = cardStage.animate(
+      [{ transform: face(0) }, { transform: face(direction * 90) }],
+      { duration: 185, easing: 'ease-in', fill: 'forwards' },
+    );
+    await flipAnimation.finished;
+    switchFace();
+    flipAnimation.cancel();
+    flipAnimation = cardStage.animate(
+      [{ transform: face(direction * -90) }, { transform: face(0) }],
+      { duration: 245, easing: 'ease-out' },
+    );
+    await flipAnimation.finished;
+  } catch (error) {
+    if (error.name !== 'AbortError') throw error;
+  } finally {
+    flipAnimation = undefined;
+  }
 }
 
 function timeLabel(seconds) {
@@ -334,6 +403,7 @@ async function change(task, errorElement) {
 }
 
 function openEditor(song = null) {
+  flipAnimation?.cancel();
   youtubePlayback.close();
   backFace = false;
   render();
@@ -461,13 +531,15 @@ songForm.addEventListener('submit', (event) => {
       previous?.thumbnail_url !== thumbnail && releaseThumbnail(previous?.thumbnail_url, owner),
       previous?.audio_path !== audioPath && releaseAudio(previous?.audio_path, owner),
     ]);
-    status(cleanup.some(Boolean) ? '곡을 저장했습니다. 이전 파일 정리를 확인해 주세요.' : '곡을 저장했습니다.');
+    if (cleanup.some(Boolean)) status('곡을 저장했습니다. 이전 파일 정리를 확인해 주세요.');
+    else status('곡을 저장했습니다.', { autoDismiss: true });
     await refresh();
   }, byId('editor-status'));
 });
 
 function deleteSong(song) {
   if (busy || !user) return;
+  flipAnimation?.cancel();
   if (!byId('youtube').hidden) {
     youtubePlayback.close();
     backFace = false;
@@ -485,15 +557,87 @@ function deleteSong(song) {
   });
 }
 
-function moveSong(song, direction) {
+function moveSong(song, anchor, after) {
   change(async () => {
-    const { error } = await db.rpc('notionary_move_song', { song_id: String(song.id), direction });
+    const { error } = await db.rpc('notionary_reorder_song', {
+      song_id: String(song.id),
+      anchor_id: String(anchor.id),
+      move_after: after,
+    });
     if (error) throw error;
     await refresh();
   }).then(() => {
     const row = songs.findIndex(({ id }) => id === song.id);
-    if (listOpen) byId('songs').children[row]?.querySelector('.song')?.focus();
+    if (listOpen && editingList) songList.children[row]?.querySelector('.song-grab')?.focus();
   });
+}
+
+function dragSong(event, row, song) {
+  if (busy || event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  const pointer = event.pointerId;
+  const rows = [...songList.children];
+  const listeners = new AbortController();
+  const originalY = event.clientY;
+  let y = originalY;
+  let frame;
+  let target;
+  let after = false;
+  let moving = false;
+
+  function markTarget() {
+    const hit = rows.find((item) => item.getBoundingClientRect().bottom > y) || rows.at(-1);
+    if (target) target.classList.remove('drop-before', 'drop-after');
+    target = hit === row ? undefined : hit;
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      after = y > rect.top + rect.height / 2;
+      target.classList.add(after ? 'drop-after' : 'drop-before');
+    }
+  }
+
+  function update() {
+    if (!row.isConnected) {
+      listeners.abort();
+      return;
+    }
+    const list = songList.getBoundingClientRect();
+    if (y < list.top + 24) songList.scrollTop -= 7;
+    else if (y > list.bottom - 24) songList.scrollTop += 7;
+    markTarget();
+    frame = requestAnimationFrame(update);
+  }
+
+  function move(next) {
+    if (next.pointerId !== pointer) return;
+    y = next.clientY;
+    if (moving || Math.abs(y - originalY) < 5) return;
+    moving = true;
+    row.classList.add('dragging');
+    update();
+  }
+
+  function finish(next) {
+    if (next.pointerId !== pointer) return;
+    if (moving && next.type === 'pointerup' && row.isConnected) {
+      y = next.clientY;
+      markTarget();
+    }
+    cancelAnimationFrame(frame);
+    listeners.abort();
+    row.classList.remove('dragging');
+    target?.classList.remove('drop-before', 'drop-after');
+    if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
+    const anchor = songs[rows.indexOf(target)];
+    if (next.type === 'pointerup' && anchor && row.isConnected) moveSong(song, anchor, after);
+  }
+
+  handle.focus({ preventScroll: true });
+  handle.setPointerCapture(pointer);
+  document.addEventListener('pointermove', move, { signal: listeners.signal });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, finish, { signal: listeners.signal });
+  window.addEventListener('blur', () => finish({ pointerId: pointer, type: 'pointercancel' }), { signal: listeners.signal });
 }
 
 function applySession(session) {
@@ -503,6 +647,7 @@ function applySession(session) {
   refreshNumber++;
   resetPlayback();
   songs = [];
+  editingList = false;
   currentId = null;
   if (!user && byId('editor').open) byId('editor').close();
   if (user && byId('auth').open) byId('auth').close();
@@ -590,12 +735,14 @@ byId('password-form').addEventListener('submit', async (event) => {
   }
 });
 byId('add').addEventListener('click', () => openEditor());
-byId('sync').addEventListener('click', () => change(async () => {
-  await refresh();
-  status('재생목록을 불러왔습니다.');
-}));
+byId('edit-list').addEventListener('click', () => {
+  editingList = !editingList;
+  render();
+});
 byId('playlist').addEventListener('click', () => {
+  flipAnimation?.cancel();
   listOpen = backFace || !listOpen;
+  if (!listOpen) editingList = false;
   backFace = false;
   render();
 });
@@ -622,7 +769,7 @@ widget.addEventListener('keydown', (event) => {
   }
 });
 widget.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'touch' || event.target.closest('dialog, input, select')) return;
+  if (event.pointerType !== 'touch' || event.target.closest('dialog, input, select, .song-grab')) return;
   cancelTouchPress();
   touchPress = { x: event.clientX, y: event.clientY, timer: setTimeout(() => {
     suppressTouchUntil = Date.now() + 800;
