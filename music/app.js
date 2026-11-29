@@ -1,0 +1,666 @@
+const projectUrl = 'https://brlotgsxnvohksynnhiw.supabase.co';
+const publishableKey = 'sb_publishable_UH4IuZYctNBCZKvowWbMTg_w8v_0v3O';
+const bucketName = 'song-thumbnails';
+const audioBucket = 'song-audio';
+const byId = (id) => document.getElementById(id);
+const authForm = byId('auth-form');
+const songForm = byId('song-form');
+const audio = byId('audio');
+const widget = document.querySelector('.widget');
+const thumbnailTypes = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+};
+const db = window.supabase?.createClient(projectUrl, publishableKey);
+
+let user = null;
+let songs = [];
+let currentId = null;
+let listOpen = false;
+let busy = false;
+let refreshNumber = 0;
+let editSong = null;
+let codeEmail = '';
+let mediaRequest = 0;
+let mediaExpires = 0;
+let preparingAudio = false;
+let backFace = false;
+let shuffled = false;
+let repeatTrack = false;
+
+function status(message = '') {
+  byId('status').textContent = message;
+  byId('status').hidden = !message;
+}
+
+function imageUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function directAudioUrl(value) {
+  const href = imageUrl(value);
+  if (!href) return '';
+  const host = new URL(href).hostname.replace(/\.$/, '');
+  if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|googlevideo\.com)$/.test(host)) return '';
+  return href;
+}
+
+function currentSong() {
+  return songs.find((song) => song.id === currentId);
+}
+
+function videoId(song = currentSong()) {
+  return song?.audio_path || directAudioUrl(song?.audio_url) ? '' : youtubeId(song?.youtube_url);
+}
+
+function button(label, accessibleName, action, disabled = false) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.textContent = label;
+  element.setAttribute('aria-label', accessibleName);
+  element.title = accessibleName;
+  element.disabled = disabled;
+  element.addEventListener('click', action);
+  return element;
+}
+
+function setImage(img, value) {
+  const url = imageUrl(value);
+  img.hidden = !url;
+  if (url) img.src = url;
+  else img.removeAttribute('src');
+  img.onerror = () => { img.hidden = true; };
+}
+
+function render() {
+  const selected = currentSong();
+  byId('account').textContent = user ? '로그아웃' : '로그인';
+  byId('account').disabled = busy || !db;
+  const video = videoId(selected);
+  byId('now').hidden = listOpen || backFace;
+  byId('library').hidden = !listOpen || backFace;
+  byId('youtube').hidden = !backFace;
+  byId('youtube-empty').hidden = Boolean(video);
+  byId('playlist').setAttribute('aria-expanded', String(listOpen && !backFace));
+  byId('title').textContent = selected?.title || '선택된 곡 없음';
+  const hasAudio = Boolean(video || selected?.audio_path || directAudioUrl(selected?.audio_url));
+  byId('artist').textContent = selected
+    ? [selected.artist, hasAudio ? '' : '오디오 등록 필요'].filter(Boolean).join(' · ')
+    : (user ? '목록에서 곡을 추가하세요' : '목록에서 로그인하세요');
+  setImage(byId('cover'), selected?.thumbnail_url);
+  byId('play').disabled = !hasAudio || preparingAudio;
+  byId('add').disabled = !user || busy;
+  byId('sync').disabled = !user || busy;
+  byId('empty').hidden = songs.length > 0;
+  byId('empty').textContent = user ? '저장된 곡이 없습니다.' : '로그인하면 저장한 곡이 표시됩니다.';
+  byId('songs').replaceChildren(...songs.map((song, i) => {
+    const row = document.createElement('li');
+    const select = button('', `${song.title} · ${song.artist} 선택`, () => {
+      selectSong(song.id);
+      byId('play').focus();
+    });
+    select.className = 'song';
+    if (song.id === currentId) select.setAttribute('aria-current', 'true');
+    const artwork = document.createElement('span');
+    artwork.className = 'song-cover';
+    artwork.setAttribute('aria-hidden', 'true');
+    const symbol = document.createElement('span');
+    symbol.textContent = '♫';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    setImage(img, song.thumbnail_url);
+    const details = document.createElement('span');
+    const name = document.createElement('span');
+    const artist = document.createElement('span');
+    name.className = 'song-name';
+    artist.className = 'song-artist';
+    name.textContent = song.title;
+    artist.textContent = videoId(song) ? `${song.artist} · YouTube` : song.artist;
+    details.append(name, artist);
+    artwork.append(symbol, img);
+    select.append(artwork, details);
+    const options = document.createElement('details');
+    const more = document.createElement('summary');
+    more.textContent = '···';
+    more.setAttribute('aria-label', `${song.title} 관리`);
+    const actions = document.createElement('div');
+    actions.className = 'song-actions';
+    actions.append(
+      button('↑', `${song.title} 위로`, () => moveSong(song, -1), busy || i === 0),
+      button('↓', `${song.title} 아래로`, () => moveSong(song, 1), busy || i === songs.length - 1),
+      button('수정', `${song.title} 수정`, () => openEditor(song), busy),
+      button('삭제', `${song.title} 삭제`, () => deleteSong(song), busy));
+    options.append(more, actions);
+    const hasSource = Boolean(videoId(song) || song.audio_path || directAudioUrl(song.audio_url));
+    const play = button('▶', `${song.title} 재생`, () => {
+      selectSong(song.id);
+      byId('play').focus();
+      if (videoId()) {
+        if (!youtubePlayback.playing()) youtubePlayback.play(videoId());
+      } else if (audio.paused) {
+        togglePlayback();
+      }
+    }, !hasSource);
+    play.className = 'song-play';
+    row.append(select, play, options);
+    return row;
+  }));
+  updateTransport();
+}
+
+function selectSong(id) {
+  if (id !== currentId) resetPlayback();
+  currentId = id;
+  backFace = false;
+  listOpen = false;
+  status();
+  render();
+}
+
+function setPlayState(playing) {
+  const control = byId('play');
+  const label = playing ? '일시정지' : '재생';
+  control.setAttribute('aria-label', label);
+  control.title = label;
+  byId('play-icon').toggleAttribute('hidden', playing);
+  byId('pause-icon').toggleAttribute('hidden', !playing);
+}
+
+function resetAudio() {
+  mediaRequest++;
+  mediaExpires = 0;
+  preparingAudio = false;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  setPlayState(false);
+}
+
+function resetPlayback() {
+  resetAudio();
+  youtubePlayback.close();
+  backFace = false;
+}
+
+function flip() {
+  const id = videoId();
+  if (!backFace && id && widget.clientWidth < 220) {
+    status('YouTube 재생에는 최소 200×200px의 플레이어 공간이 필요합니다.');
+    return;
+  }
+  backFace = !backFace;
+  status();
+  render();
+  if (backFace && id) youtubePlayback.open(id);
+  // Keep the live iframe out of the animation.
+  const panel = byId(backFace ? 'youtube-links' : listOpen ? 'library' : 'now');
+  panel.classList.remove('turning');
+  requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('turning')));
+}
+
+function timeLabel(seconds) {
+  const time = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  return `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
+}
+
+function updateTransport() {
+  const video = videoId();
+  const playing = video ? youtubePlayback.playing() : !audio.paused && !audio.ended;
+  setPlayState(playing);
+  const current = video ? youtubePlayback.currentTime() : audio.currentTime;
+  const duration = video ? youtubePlayback.duration() : audio.duration;
+  const seek = byId('seek');
+  const seekable = Number.isFinite(duration) && duration > 0;
+  seek.disabled = !seekable;
+  if (!seek.matches(':active')) {
+    seek.max = seekable ? duration : 1;
+    seek.value = seekable ? current : 0;
+  }
+  byId('elapsed').textContent = timeLabel(current);
+  byId('duration').textContent = timeLabel(duration);
+}
+
+function finishTrack() {
+  if (repeatTrack) {
+    if (videoId()) {
+      youtubePlayback.seek(0);
+      youtubePlayback.play(videoId());
+    } else {
+      audio.currentTime = 0;
+      togglePlayback();
+    }
+  } else if (shuffled) {
+    const candidates = songs.filter(({ id }) => id !== currentId);
+    const song = candidates[Math.floor(Math.random() * candidates.length)];
+    if (song) selectSong(song.id);
+  }
+}
+
+async function togglePlayback() {
+  const video = videoId();
+  if (video) {
+    if (youtubePlayback.playing()) youtubePlayback.pause();
+    else youtubePlayback.play(video);
+    return;
+  }
+  if (!audio.paused) {
+    audio.pause();
+    return;
+  }
+  const song = currentSong();
+  if (!song || preparingAudio) return;
+  const request = ++mediaRequest;
+  status();
+  try {
+    if (!audio.getAttribute('src') || audio.error || (mediaExpires && Date.now() >= mediaExpires)) {
+      let url = directAudioUrl(song.audio_url);
+      if (song.audio_path) {
+        preparingAudio = true;
+        byId('play').disabled = true;
+        const { data, error } = await db.storage.from(audioBucket).createSignedUrl(song.audio_path, 3600);
+        if (request !== mediaRequest) return;
+        if (error) throw error;
+        url = data.signedUrl;
+        mediaExpires = Date.now() + 59 * 60_000;
+      }
+      if (!url) return;
+      audio.src = url;
+    }
+    await audio.play();
+  } catch (error) {
+    if (request !== mediaRequest) return;
+    status(error.name === 'NotAllowedError'
+      ? '재생 버튼을 한 번 더 눌러 주세요. 계속 막히면 브라우저에서 위젯 주소를 직접 열어 주세요.'
+      : '오디오를 재생할 수 없습니다. 파일, 직접 주소 또는 네트워크를 확인해 주세요.');
+  } finally {
+    if (request === mediaRequest) {
+      preparingAudio = false;
+      render();
+    }
+  }
+}
+
+for (const event of ['play', 'pause', 'ended', 'timeupdate', 'durationchange']) {
+  audio.addEventListener(event, updateTransport);
+}
+audio.addEventListener('ended', () => { if (!videoId() && audio.getAttribute('src')) finishTrack(); });
+audio.addEventListener('error', () => {
+  if (audio.getAttribute('src') && audio.error) status('오디오를 불러오지 못했습니다. 파일 또는 직접 주소를 확인해 주세요.');
+});
+
+async function refresh() {
+  if (!user) return;
+  const owner = user.id;
+  const sequence = ++refreshNumber;
+  const loaded = [];
+  const size = 500;
+  for (let offset = 0; ; offset += size) {
+    const { data, error } = await db.from('songs').select('*').eq('user_id', owner)
+      .order('position').order('created_at').order('id').range(offset, offset + size - 1);
+    if (sequence !== refreshNumber || user?.id !== owner) return;
+    if (error) throw error;
+    loaded.push(...data);
+    if (data.length < size) break;
+  }
+  const before = currentSong();
+  songs = loaded;
+  if (!currentSong()) currentId = songs[0]?.id ?? null;
+  const selected = currentSong();
+  if (before?.id !== selected?.id || before?.audio_path !== selected?.audio_path
+    || before?.audio_url !== selected?.audio_url || before?.youtube_url !== selected?.youtube_url) resetPlayback();
+  render();
+}
+
+async function change(task, errorElement) {
+  if (busy) return;
+  busy = true;
+  byId('save').disabled = true;
+  render();
+  try {
+    await task();
+  } catch (error) {
+    const message = error.message || '작업을 완료하지 못했습니다.';
+    if (errorElement?.closest('dialog')?.open) errorElement.textContent = message;
+    else status(message);
+  } finally {
+    busy = false;
+    byId('save').disabled = false;
+    render();
+  }
+}
+
+function openEditor(song = null) {
+  youtubePlayback.close();
+  backFace = false;
+  render();
+  status();
+  editSong = song;
+  songForm.reset();
+  songForm.elements.title.value = song?.title || '';
+  songForm.elements.artist.value = song?.artist || '';
+  songForm.elements.source.value = videoId(song ?? {}) ? 'youtube' : 'audio';
+  songForm.elements.youtubeUrl.value = song?.youtube_url || '';
+  songForm.elements.audioUrl.value = song?.audio_url || '';
+  byId('audio-note').textContent = song?.audio_path
+    ? '업로드한 파일을 사용 중입니다. 새 파일이나 주소를 입력하면 교체됩니다.'
+    : '직접 재생 가능한 HTTPS 주소 또는 20MB 이하 MP3·M4A 파일을 입력하세요.';
+  songForm.elements.thumbnail.value = song?.thumbnail_url || '';
+  byId('editor-title').textContent = song ? '곡 수정' : '곡 추가';
+  byId('editor-status').textContent = '';
+  renderSourceFields();
+  byId('editor').showModal();
+}
+
+function renderSourceFields() {
+  const fields = songForm.elements;
+  const youtube = fields.source.value === 'youtube';
+  byId('youtube-field').hidden = !youtube;
+  byId('audio-fields').hidden = youtube;
+  fields.youtubeUrl.disabled = !youtube;
+  fields.youtubeUrl.required = youtube;
+  fields.audioUrl.disabled = youtube;
+  fields.audioFile.disabled = youtube;
+}
+songForm.elements.source.addEventListener('change', renderSourceFields);
+
+function uploadedPath(url, owner) {
+  const prefix = `${projectUrl}/storage/v1/object/public/${bucketName}/${owner}/`;
+  if (!url?.startsWith(prefix)) return null;
+  const name = url.slice(prefix.length);
+  return /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(name) ? `${owner}/${name}` : null;
+}
+
+async function releaseThumbnail(url, owner) {
+  const path = uploadedPath(url, owner);
+  if (!path) return false;
+  const { data, error } = await db.from('songs').select('id').eq('user_id', owner)
+    .eq('thumbnail_url', url).limit(1);
+  if (error) return true;
+  if (data.length) return false;
+  return Boolean((await db.storage.from(bucketName).remove([path])).error);
+}
+
+async function releaseAudio(path, owner) {
+  if (!path || !path.startsWith(`${owner}/`)) return false;
+  const { data, error } = await db.from('songs').select('id').eq('user_id', owner)
+    .eq('audio_path', path).limit(1);
+  if (error) return true;
+  if (data.length) return false;
+  return Boolean((await db.storage.from(audioBucket).remove([path])).error);
+}
+
+songForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!user) return;
+  const fields = songForm.elements;
+  const owner = user.id;
+  const previous = editSong;
+  byId('editor-status').textContent = '';
+  change(async () => {
+    const title = fields.title.value.trim();
+    const artist = fields.artist.value.trim();
+    const useYoutube = fields.source.value === 'youtube';
+    const id = useYoutube ? youtubeId(fields.youtubeUrl.value.trim()) : '';
+    const direct = useYoutube ? '' : fields.audioUrl.value.trim();
+    const mediaFile = useYoutube ? null : fields.audioFile.files[0];
+    const image = fields.thumbnail.value.trim();
+    const file = fields.file.files[0];
+    if (!title || !artist) throw new Error('제목과 가수를 입력해 주세요.');
+    if (mediaFile && direct && direct !== previous?.audio_url) throw new Error('오디오 파일과 주소 중 하나를 선택해 주세요.');
+    if (!mediaFile && direct && !directAudioUrl(direct)) throw new Error('직접 재생 가능한 HTTPS 오디오 주소를 입력해 주세요.');
+    const audioUrl = mediaFile ? null : directAudioUrl(direct) || null;
+    let audioPath = useYoutube || mediaFile || audioUrl ? null : previous?.audio_path ?? null;
+    if (useYoutube && !id) throw new Error('YouTube 동영상 주소를 입력해 주세요.');
+    if (!useYoutube && !mediaFile && !audioUrl && !audioPath) throw new Error('오디오 파일 또는 직접 재생 주소를 입력해 주세요.');
+    if (!file && image && !imageUrl(image)) throw new Error('썸네일 주소는 HTTPS 링크여야 합니다.');
+    let thumbnail = imageUrl(image) || null;
+    const extension = mediaFile?.name.split('.').pop().toLowerCase();
+    const mime = extension === 'mp3' ? 'audio/mpeg' : extension === 'm4a' ? 'audio/mp4' : null;
+    if (mediaFile && (!mime || !mediaFile.size || mediaFile.size > 20 * 1024 * 1024)) {
+      throw new Error('20MB 이하의 MP3 또는 M4A 파일을 선택해 주세요.');
+    }
+    if (file) {
+      const extension = thumbnailTypes[file.type];
+      if (!extension || !file.size || file.size > 5 * 1024 * 1024) {
+        throw new Error('5MB 이하의 JPG, PNG, WEBP 또는 GIF 이미지를 선택해 주세요.');
+      }
+      const path = `${owner}/${crypto.randomUUID()}.${extension}`;
+      const storage = db.storage.from(bucketName);
+      const { error } = await storage.upload(path, file, { contentType: file.type });
+      if (error) throw error;
+      thumbnail = storage.getPublicUrl(path).data.publicUrl;
+    }
+    try {
+      if (mediaFile) {
+        audioPath = `${owner}/${crypto.randomUUID()}.${extension}`;
+        const { error } = await db.storage.from(audioBucket).upload(audioPath, mediaFile, { contentType: mime });
+        if (error) throw error;
+      }
+      const values = {
+        title, artist, audio_url: audioUrl, audio_path: audioPath, thumbnail_url: thumbnail,
+        youtube_url: id ? `https://www.youtube.com/watch?v=${id}` : null,
+      };
+      const request = previous
+        ? db.from('songs').update(values).eq('id', previous.id).eq('user_id', owner)
+        : db.from('songs').insert({ ...values, user_id: owner });
+      const { error } = await request.select('id').single();
+      if (error) throw error;
+    } catch (error) {
+      await Promise.allSettled([
+        file ? releaseThumbnail(thumbnail, owner) : undefined,
+        mediaFile ? releaseAudio(audioPath, owner) : undefined,
+      ]);
+      throw error;
+    }
+    byId('editor').close();
+    const cleanup = await Promise.all([
+      previous?.thumbnail_url !== thumbnail && releaseThumbnail(previous?.thumbnail_url, owner),
+      previous?.audio_path !== audioPath && releaseAudio(previous?.audio_path, owner),
+    ]);
+    status(cleanup.some(Boolean) ? '곡을 저장했습니다. 이전 파일 정리를 확인해 주세요.' : '곡을 저장했습니다.');
+    await refresh();
+  }, byId('editor-status'));
+});
+
+function deleteSong(song) {
+  if (busy || !user) return;
+  if (!byId('youtube').hidden) {
+    youtubePlayback.close();
+    backFace = false;
+    render();
+  }
+  if (!confirm(`“${song.title}” 곡을 삭제할까요?`)) return;
+  const owner = user.id;
+  change(async () => {
+    const { error } = await db.from('songs').delete().eq('id', song.id).eq('user_id', owner).select('id').single();
+    if (error) throw error;
+    if (song.id === currentId) resetPlayback();
+    const cleanup = await Promise.all([releaseThumbnail(song.thumbnail_url, owner), releaseAudio(song.audio_path, owner)]);
+    status(cleanup.some(Boolean) ? '곡을 삭제했습니다. 저장 파일 정리를 확인해 주세요.' : '곡을 삭제했습니다.');
+    await refresh();
+  });
+}
+
+function moveSong(song, direction) {
+  change(async () => {
+    const { error } = await db.rpc('notionary_move_song', { song_id: String(song.id), direction });
+    if (error) throw error;
+    await refresh();
+  }).then(() => {
+    const row = songs.findIndex(({ id }) => id === song.id);
+    if (listOpen) byId('songs').children[row]?.querySelector('.song')?.focus();
+  });
+}
+
+function applySession(session) {
+  const next = session?.user ?? null;
+  if (user?.id === next?.id) return;
+  user = next;
+  refreshNumber++;
+  resetPlayback();
+  songs = [];
+  currentId = null;
+  if (!user && byId('editor').open) byId('editor').close();
+  if (user && byId('auth').open) byId('auth').close();
+  status();
+  render();
+  if (user) refresh().catch((error) => status(error.message));
+}
+
+function authMode(email = '') {
+  codeEmail = email;
+  authForm.elements.email.readOnly = Boolean(email);
+  authForm.elements.code.value = '';
+  authForm.elements.code.required = Boolean(email);
+  byId('code-field').hidden = !email;
+  byId('resend').hidden = !email;
+  byId('auth-submit').textContent = email ? '로그인' : '코드 보내기';
+}
+
+async function handleAuth(resend = false) {
+  const submit = byId('auth-submit');
+  if (submit.disabled) return;
+  const feedback = byId('auth-status');
+  const email = codeEmail || authForm.elements.email.value.trim();
+  const code = authForm.elements.code.value.trim();
+  feedback.textContent = '';
+  submit.disabled = true;
+  byId('resend').disabled = true;
+  try {
+    if (codeEmail && !resend) {
+      const { data, error } = await db.auth.verifyOtp({ email, token: code, type: 'email' });
+      if (error) throw error;
+      applySession(data.session);
+    } else {
+      const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      if (error) throw error;
+      authMode(email);
+      feedback.textContent = '이메일로 받은 인증 코드를 입력하세요.';
+      authForm.elements.code.focus();
+    }
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+    byId('resend').disabled = false;
+  }
+}
+
+byId('account').addEventListener('click', () => {
+  if (user) {
+    change(async () => {
+      const { error } = await db.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      applySession(null);
+    });
+    return;
+  }
+  resetAudio();
+  authForm.reset();
+  authMode();
+  byId('auth-status').textContent = '';
+  byId('auth').showModal();
+});
+authForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  handleAuth();
+});
+byId('resend').addEventListener('click', () => handleAuth(true));
+byId('add').addEventListener('click', () => openEditor());
+byId('sync').addEventListener('click', () => change(async () => {
+  await refresh();
+  status('재생목록을 불러왔습니다.');
+}));
+byId('playlist').addEventListener('click', () => {
+  listOpen = backFace || !listOpen;
+  backFace = false;
+  render();
+});
+let touchPress;
+let suppressTouchUntil = 0;
+function cancelTouchPress() {
+  clearTimeout(touchPress?.timer);
+  touchPress = undefined;
+}
+widget.addEventListener('contextmenu', (event) => {
+  if (event.target.closest('dialog')) return;
+  event.preventDefault();
+  cancelTouchPress();
+  if (Date.now() < suppressTouchUntil) return;
+  if (event.pointerType === 'touch') suppressTouchUntil = Date.now() + 800;
+  flip();
+});
+widget.addEventListener('keydown', (event) => {
+  if (event.target.closest('dialog') || event.repeat) return;
+  if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    event.preventDefault();
+    flip();
+    widget.focus({ preventScroll: true });
+  }
+});
+widget.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch' || event.target.closest('dialog, input, select')) return;
+  cancelTouchPress();
+  touchPress = { x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+    suppressTouchUntil = Date.now() + 800;
+    flip();
+  }, 550) };
+});
+widget.addEventListener('pointermove', (event) => {
+  if (touchPress && Math.hypot(event.clientX - touchPress.x, event.clientY - touchPress.y) > 10) cancelTouchPress();
+});
+for (const event of ['pointerup', 'pointercancel', 'pointerleave']) {
+  widget.addEventListener(event, cancelTouchPress);
+}
+widget.addEventListener('click', (event) => {
+  if (event.pointerType !== 'touch' || Date.now() >= suppressTouchUntil) return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+byId('volume-toggle').addEventListener('click', (event) => {
+  const panel = byId('volume-panel');
+  panel.hidden = !panel.hidden;
+  event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+  if (!panel.hidden) byId('volume').focus();
+});
+byId('shuffle').addEventListener('click', (event) => {
+  shuffled = !shuffled;
+  event.currentTarget.setAttribute('aria-pressed', String(shuffled));
+});
+byId('repeat').addEventListener('click', (event) => {
+  repeatTrack = !repeatTrack;
+  event.currentTarget.setAttribute('aria-pressed', String(repeatTrack));
+});
+byId('volume').addEventListener('input', (event) => {
+  const value = Number(event.currentTarget.value);
+  audio.volume = value / 100;
+  youtubePlayback.volume(value);
+});
+byId('seek').addEventListener('change', (event) => {
+  const seconds = Number(event.currentTarget.value);
+  if (videoId()) youtubePlayback.seek(seconds);
+  else audio.currentTime = seconds;
+});
+byId('play').addEventListener('click', togglePlayback);
+document.querySelectorAll('[data-close]').forEach((control) => {
+  control.addEventListener('click', () => {
+    if (!busy && !byId('auth-submit').disabled) control.closest('dialog').close();
+  });
+});
+document.querySelectorAll('dialog').forEach((dialog) => {
+  dialog.addEventListener('cancel', (event) => {
+    if (busy || byId('auth-submit').disabled) event.preventDefault();
+  });
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && user && !busy) refresh().catch((error) => status(error.message));
+});
+setInterval(() => { if (videoId()) updateTransport(); }, 350);
+render();
+if (db) db.auth.onAuthStateChange((_event, session) => setTimeout(() => applySession(session), 0));
+else status('Supabase에 연결하지 못했습니다. 네트워크를 확인한 후 페이지를 새로고침해 주세요.');
