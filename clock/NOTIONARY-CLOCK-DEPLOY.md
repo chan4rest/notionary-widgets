@@ -7,3 +7,5 @@
 3. Notion에서 `/embed`를 선택하고 같은 주소를 붙여 넣습니다. 원하는 너비에 맞춰 블록 높이를 조절하면 시계 전체가 비율을 유지하며 들어갑니다. 너비 640px에서는 약 220px 높이부터 시작해 보세요.
 
 [GitHub Pages 게시 경로 확인](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+
+시계는 밝은 테마와 어두운 테마를 지원하며 페이지 배경을 투명하게 지정합니다. 주소를 브라우저 탭에서 직접 열면 브라우저의 기본 바탕이 보일 수 있습니다. Notion에서는 임베드 블록의 바탕이 표시됩니다.
