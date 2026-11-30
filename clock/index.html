@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOTIONARY Flip Clock</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="clock" aria-label="Local clock">
+    <div class="clock-row" aria-hidden="true">
+      <div class="card" data-digit><span class="period"></span></div>
+      <div class="card" data-digit></div>
+      <span class="divider"></span>
+      <div class="card" data-digit></div>
+      <div class="card" data-digit><div class="card seconds"></div></div>
+    </div>
+    <time class="spoken-time"></time>
+    <div class="date-row"><time class="date"></time></div>
+    <noscript>Enable JavaScript to display the clock.</noscript>
+  </main>
+</body>
+</html>
