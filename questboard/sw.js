@@ -1,4 +1,4 @@
-const name = "notionary-board-5";
+const name = "notionary-board-6";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -12,8 +12,8 @@ self.oninstall = (e) =>
           "./core.mjs",
           "./questions.mjs",
           "./store.mjs",
-          "./style.css",
-        ]),
+          "./style.css?v=5",
+        ].map(url => new Request(url, { cache: "reload" }))),
       )
       .then(() => self.skipWaiting()),
   );
@@ -24,8 +24,8 @@ self.onfetch = (e) => {
     e.request.url.startsWith(self.registration.scope)
   )
     e.respondWith(
-      fetch(e.request).catch(() =>
-        caches.open(name).then((c) => c.match(e.request)),
+      fetch(e.request, { cache: "no-cache" }).catch(() =>
+        caches.open(name).then((c) => c.match(e.request, { ignoreSearch: true })),
       ),
     );
 };
