@@ -245,6 +245,7 @@ footer {
   position: relative;
 }
 .quest {
+  height: 29px;
   grid-template-columns: 40px minmax(0, 1fr) 62px 36px 36px;
 }
 .row button {
