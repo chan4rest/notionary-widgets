@@ -96,6 +96,21 @@ function status() {
   by("mode").textContent = demo ? "로컬 데모" : !token() ? "로그인 필요" : "";
   by("calendar").classList.toggle("dot", journal !== date);
 }
+const proposalToggle = document.createElement("button");
+proposalToggle.id = "proposalToggle";
+proposalToggle.setAttribute("aria-controls", "rows");
+by("add").after(proposalToggle);
+const hideKey = "notionary.hideProposals";
+let hideProposals = false;
+try { hideProposals = localStorage.getItem(hideKey) === "1"; } catch {}
+function setHiddenProposals(hidden) {
+  hideProposals = hidden;
+  try { localStorage.setItem(hideKey, hidden ? "1" : "0"); } catch {}
+}
+proposalToggle.onclick = () => {
+  setHiddenProposals(!hideProposals);
+  draw();
+};
 function draw(animate = false) {
   let old = new Map(
     all(".row").map((x) => [x.id, x.getBoundingClientRect().top]),
@@ -136,7 +151,12 @@ function draw(animate = false) {
           .reduce((a, l) => a + l.delta, 0),
     )
     .join("   ");
-  let items = check ? list : growth;
+  const pending = growth.filter(x => x.state === "proposal").length;
+  proposalToggle.hidden = check || !pending;
+  proposalToggle.textContent = hideProposals ? `제안 보기 (${pending})` : "제안 숨기기";
+  proposalToggle.setAttribute("aria-expanded", String(!hideProposals));
+  const items = check ? list : hideProposals
+    ? growth.filter(x => x.state !== "proposal") : growth;
   rows.innerHTML =
     items
       .map((x) => {
@@ -181,6 +201,8 @@ function draw(animate = false) {
     '<div class="empty">' +
       (check
         ? "등록된 체크리스트가 없습니다."
+        : hideProposals && pending
+          ? "수락한 퀘스트가 없습니다."
         : !s.goals.some((g) => g.state === "active")
           ? "왼쪽 위 ✧ 버튼에서 첫 목표를 등록하세요."
           : demo
@@ -238,6 +260,7 @@ async function act(type, key, p, after = close, original) {
     const wait = commit(type, key, p, original);
     queueMicrotask(status);
     await wait;
+    if (type === "generate" && !s.aiError) setHiddenProposals(false);
     draw(type === "toggle");
     after();
   } catch (e) {

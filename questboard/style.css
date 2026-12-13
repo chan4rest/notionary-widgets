@@ -185,6 +185,17 @@ time {
   background: #e7d8c50c;
   font-size: 14px;
 }
+#proposalToggle {
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--bronze);
+  padding: 6px 3px;
+}
+#proposalToggle:hover { color: var(--ivory); text-decoration: underline; }
+@media (max-width: 700px) {
+  footer { gap: 4px; }
+  #proposalToggle { font-size: 11px; padding-inline: 0; }
+}
 #add:hover,
 #wallet:hover {
   background: #e7d8c51c;

@@ -1,4 +1,4 @@
-const name = "notionary-board-3";
+const name = "notionary-board-4";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
