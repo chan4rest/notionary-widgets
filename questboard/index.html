@@ -3,15 +3,16 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>NOTIONARY · Daily Quest Board</title
+  /><title>NOTIONARY · Quest Board</title
   ><link rel="stylesheet" href="style.css" />
   <svg style="position: absolute; width: 0; height: 0">
     <defs>
       <symbol id="diamond" viewBox="0 0 40 40">
+        <path d="M20 3Q25 15 37 20Q25 25 20 37Q15 25 3 20Q15 15 20 3Z" />
         <path
-          d="M20 1Q23 16 39 20Q23 24 20 39Q16 24 1 20Q16 16 20 1ZM20 9L30 20 20 31 10 20Z"
+          fill="currentColor"
+          d="M20 14Q21 19 26 20Q21 21 20 26Q19 21 14 20Q19 19 20 14Z"
         />
-        <path fill="currentColor" d="M20 15L24 20 20 25 16 20Z" />
       </symbol>
       <symbol id="book" viewBox="0 0 32 26">
         <path
@@ -19,7 +20,9 @@
         />
       </symbol>
       <symbol id="pen" viewBox="0 0 24 24">
-        <path d="M2 23L17 7M6 18Q6 4 22 2L19 9L15 11H18Q14 18 6 18Z" />
+        <path
+          d="M3 21H21M4 17L5 12.5L15.5 2Q16.5 1 17.5 2L20 4.5Q21 5.5 20 6.5L9.5 17L4 18ZM13.5 4L18 8.5M5 12.5L9.5 17"
+        />
       </symbol>
       <symbol id="note" viewBox="0 0 24 24">
         <path d="M4 4H20V22H4ZM8 1V7M16 1V7M8 11H16M8 15H14" />
@@ -32,14 +35,11 @@
         <button id="goals" title="목표 관리자">
           <svg><use href="#diamond" /></svg>
         </button>
-        <h1>Daily Quest Board</h1>
+        <h1>Quest Board</h1>
         <small id="mode"></small><button id="sync" hidden></button
         ><button id="wallet"></button>
       </header>
-      <nav>
-        <button id="growth"></button><button id="list"></button
-        ><button id="manage" title="반복 관리">↻ 반복 관리</button>
-      </nav>
+      <nav><button id="growth"></button><button id="list"></button></nav>
       <div id="rows"></div>
       <form id="draft" hidden>
         <input
@@ -51,7 +51,8 @@
         ><button title="등록">✓</button>
       </form>
       <footer>
-        <button id="add">＋ 추가</button><small id="hint"></small>
+        <button id="add">＋ 추가</button><small id="hint"></small
+        ><button id="manage" hidden>↻ 반복 관리</button>
       </footer>
     </section>
     <article>
@@ -73,33 +74,6 @@
           <small id="saved"></small></label
         ><textarea aria-label="자유 메모"></textarea>
       </div>
-      <svg class="quill" viewBox="0 0 110 150">
-        <defs>
-          <linearGradient id="iv">
-            <stop stop-color="#a28165" />
-            <stop offset=".5" stop-color="#f9ead6" />
-            <stop offset="1" stop-color="#9b795e" />
-          </linearGradient>
-          <linearGradient id="ink">
-            <stop stop-color="#16100e" />
-            <stop offset=".2" stop-color="#c69c71" />
-            <stop offset=".32" stop-color="#2d1b13" />
-            <stop offset=".8" stop-color="#130f0d" />
-            <stop offset="1" stop-color="#957153" />
-          </linearGradient>
-        </defs>
-        <path
-          fill="url(#iv)"
-          d="M27 99Q31 73 48 50L46 62Q65 10 108 4L93 22L97 20L80 41L68 46L79 44L63 66L48 72L59 70L37 90Z"
-        />
-        <path
-          stroke="#4d3221"
-          d="M23 109Q51 48 103 8M42 73L44 59M48 64L62 36M54 56L71 29M62 47L79 23M40 79L54 73M47 68L67 58M52 60L73 48M60 51L76 41M65 45L84 33"
-        />
-        <path d="M22 112Q56 41 102 10" stroke="#ecd0a1" stroke-width="2" />
-        <path fill="url(#ink)" d="M15 104H39V114L51 122V144H3V122L15 114Z" />
-        <path d="M11 104H43M11 109H43M5 121H49M2 144H52" stroke-width="3" />
-      </svg>
     </article>
     <dialog></dialog>
     <button id="error" hidden></button>

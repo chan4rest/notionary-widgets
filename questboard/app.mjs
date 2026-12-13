@@ -41,11 +41,6 @@ let tab = "growth",
   problem = "",
   retry,
   opened = new Set();
-for (let i = 0; i < 4; i++)
-  $("main").insertAdjacentHTML(
-    "beforeend",
-    '<svg viewBox="0 0 48 48" class="corner"><path d="M1 42V17Q15 16 16 1H42M5 26V20Q19 17 20 5H26M6 6L10 8L8 11L5 9Z"/></svg>',
-  );
 function error(e, again) {
   by("error").hidden = false;
   by("error").textContent = e.message + (again ? " · 재시도" : " · 닫기");
@@ -108,8 +103,8 @@ function draw(animate = false) {
   const list = visible(s, date),
     growth = today(s, date),
     check = tab === "list";
-  by("growth").textContent = "성장 퀘스트 " + count(growth);
-  by("list").textContent = "내 체크리스트 " + count(list);
+  by("growth").textContent = "Daily Quest " + count(growth);
+  by("list").textContent = "Checklist " + count(list);
   for (const id of ["growth", "list"])
     by(id).classList.toggle("active", tab === id);
   by("manage").hidden = !check;
