@@ -683,7 +683,7 @@ dialog form.dates {display:grid;gap:5px;font-size:15px}
 
 /* Keep the two ribbon tips clear of the headers. */
 @media(max-width:940px){main:not(.mapping)>section {padding-top:16px}}
-main.mapping {padding-top:33px}
+@media (max-width:760px) {main.mapping {padding-top:33px}}
 #roadmap {grid-template-rows:36px minmax(0,1fr)}
 button.bookmark {
   position:absolute;left:50%;margin-left:-21px;z-index:2;
