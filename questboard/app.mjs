@@ -1,3 +1,4 @@
+import { mountRoadmap } from "./roadmap.mjs?v=8";
 import { day, plus, visible, today, count } from "./core.mjs";
 import {
   state as s,
@@ -41,6 +42,14 @@ let tab = "growth",
   problem = "",
   retry,
   opened = new Set();
+let loaded = demo;
+const roadmap = mountRoadmap({by,esc,read:()=>({
+  goals:s.goals,
+  message:demo ? (s.goals.length ? "로컬 데모" : "로컬 데모 · 등록된 목표가 없습니다.")
+    : !navigator.onLine ? "오프라인 · 저장된 자료로 최신 상태와 다를 수 있습니다."
+    : problem ? "조회 실패 · 저장된 자료가 최신 상태와 다를 수 있습니다."
+    : !loaded ? "목표를 불러오는 중…" : ""
+})});
 function error(e, again) {
   by("error").hidden = false;
   by("error").textContent = e.message + (again ? " · 재시도" : " · 닫기");
@@ -112,6 +121,7 @@ proposalToggle.onclick = () => {
   draw();
 };
 function draw(animate = false) {
+  roadmap.render();
   let old = new Map(
     all(".row").map((x) => [x.id, x.getBoundingClientRect().top]),
   );
@@ -311,7 +321,8 @@ document.onkeydown = (e) => {
   if (e.key === "Escape") {
     if (dialog.open) {
       if (demo || token()) close();
-    } else if (tab === "list") cancel();
+    } else if (roadmap.visible()) roadmap.back();
+    else if (tab === "list") cancel();
   }
 };
 let source, target, raf, speed;
@@ -791,12 +802,14 @@ async function sync() {
     let w = flush();
     queueMicrotask(status);
     await w;
+    loaded = true;
     problem = "";
     draw();
     if (!dirty) loadBook();
     if (!demo && !token() && !dialog.open) signIn();
   } catch (e) {
     problem = e.message;
+    roadmap.render();
     status();
   }
 }
@@ -823,9 +836,16 @@ setInterval(() => {
     sync();
   }
 }, 1000);
-setInterval(() => {
-  if (!demo && navigator.onLine && !busy) sync();
-}, 60000);
+let lastCheck = Date.now();
+function checkVisible(force = false) {
+  if (demo || !navigator.onLine || busy || document.hidden || !token()) return;
+  if (Date.now()-lastCheck < (force ? 1000 : roadmap.visible() ? 29000 : 59000)) return;
+  lastCheck = Date.now();
+  sync();
+}
+setInterval(checkVisible, 30000);
+window.addEventListener("focus", () => checkVisible(true));
+document.addEventListener("visibilitychange", () => checkVisible(true));
 draw();
 loadBook();
 sync();

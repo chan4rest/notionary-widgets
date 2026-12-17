@@ -4,9 +4,15 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>NOTIONARY · Quest Board</title
-  ><link rel="stylesheet" href="style.css?v=7" />
+  ><link rel="stylesheet" href="style.css?v=8" />
   <svg style="position: absolute; width: 0; height: 0">
     <defs>
+      <symbol id="flag" viewBox="0 0 24 24">
+        <path d="M4 22V4Q8 1 13 4Q17 6 21 3L18 9L21 14Q17 16 12 14Q8 12 4 15M2 22H6"/>
+      </symbol>
+      <symbol id="target" viewBox="0 0 24 24">
+        <path d="M20 10a9 9 0 1 1-6-6M16 11a5 5 0 1 1-4-3M11 13L19 5M16 8V5L20 1V5H23L19 8Z"/>
+      </symbol>
       <symbol id="diamond" viewBox="0 0 40 40">
         <path d="M20 3Q25 15 37 20Q25 25 20 37Q15 25 3 20Q15 15 20 3Z" />
         <path
@@ -36,6 +42,7 @@
           <svg><use href="#diamond" /></svg>
         </button>
         <h1>Quest Board</h1>
+        <button id="toMap" class="switcher" title="로드맵 보기" aria-label="로드맵 보기"><svg><use href="#flag"/></svg><span>Roadmap</span></button>
         <small id="mode"></small><button id="sync" hidden></button
         ><button id="wallet"></button>
       </header>
@@ -75,8 +82,26 @@
         ><textarea aria-label="자유 메모"></textarea>
       </div>
     </article>
+    <div id="roadmap" hidden>
+      <div class="mapHead">
+        <svg><use href="#flag"/></svg><h1>Roadmap &amp; Milestones</h1>
+        <button class="switcher" id="toBoard" aria-label="퀘스트보드로 돌아가기" title="퀘스트보드로 돌아가기"><svg><use href="#diamond"/></svg><span>Quest Board</span></button>
+        <select id="goalFilter" aria-label="목표 상태">
+          <option value="">전체 목표</option><option value="active">진행 중</option>
+          <option value="finish">완료</option><option value="quit">포기</option>
+        </select>
+      </div>
+      <div class="mapList">
+        <b><svg><use href="#target"/></svg> 내 로드맵</b>
+        <div id="mapGoals"></div>
+      </div>
+      <div class="mapRight">
+        <div id="mapNotice" role="status" hidden></div>
+        <div id="mapDetail" tabindex="0" aria-label="선택한 목표 상세"></div>
+      </div>
+    </div>
     <dialog></dialog>
     <button id="error" hidden></button>
   </main>
-  <script type="module" src="app.mjs"></script>
+  <script type="module" src="app.mjs?v=8"></script>
 </html>
