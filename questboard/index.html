@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>NOTIONARY · Quest Board</title
-  ><link rel="stylesheet" href="style.css?v=8" />
+  ><link rel="stylesheet" href="style.css?v=10" />
   <svg style="position: absolute; width: 0; height: 0">
     <defs>
       <symbol id="flag" viewBox="0 0 24 24">
@@ -42,7 +42,7 @@
           <svg><use href="#diamond" /></svg>
         </button>
         <h1>Quest Board</h1>
-        <button id="toMap" class="switcher" title="로드맵 보기" aria-label="로드맵 보기"><svg><use href="#flag"/></svg><span>Roadmap</span></button>
+        <button id="toMap" class="bookmark" title="로드맵 보기" aria-label="로드맵 보기"><svg><use href="#flag"/></svg></button>
         <small id="mode"></small><button id="sync" hidden></button
         ><button id="wallet"></button>
       </header>
@@ -85,7 +85,7 @@
     <div id="roadmap" hidden>
       <div class="mapHead">
         <svg><use href="#flag"/></svg><h1>Roadmap &amp; Milestones</h1>
-        <button class="switcher" id="toBoard" aria-label="퀘스트보드로 돌아가기" title="퀘스트보드로 돌아가기"><svg><use href="#diamond"/></svg><span>Quest Board</span></button>
+        <button class="bookmark" id="toBoard" aria-label="퀘스트보드로 돌아가기" title="퀘스트보드로 돌아가기"><svg><use href="#diamond"/></svg></button>
         <select id="goalFilter" aria-label="목표 상태">
           <option value="">전체 목표</option><option value="active">진행 중</option>
           <option value="finish">완료</option><option value="quit">포기</option>
@@ -103,5 +103,5 @@
     <dialog></dialog>
     <button id="error" hidden></button>
   </main>
-  <script type="module" src="app.mjs?v=8"></script>
+  <script type="module" src="app.mjs?v=10"></script>
 </html>

@@ -1,4 +1,4 @@
-const name = "notionary-board-8";
+const name = "notionary-board-10";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -7,13 +7,13 @@ self.oninstall = (e) =>
         c.addAll([
           "./",
           "./index.html",
-          "./app.mjs?v=8",
-          "./roadmap.mjs?v=8",
+          "./app.mjs?v=10",
+          "./roadmap.mjs?v=10",
           "./config.mjs",
           "./core.mjs",
           "./questions.mjs",
           "./store.mjs",
-          "./style.css?v=8",
+          "./style.css?v=10",
         ].map(url => new Request(url, { cache: "reload" }))),
       )
       .then(() => self.skipWaiting()),

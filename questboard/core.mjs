@@ -118,6 +118,25 @@ export function tick(s, d, seed = Math.random()) {
     for (const t of s.rules) spawn(s, t, d);
   }
 }
+export function validateDates(goal, entries, today = "") {
+  const steps = goal.steps.filter(x => !x.done);
+  check(goal.state === "active" && Array.isArray(entries) && steps.length &&
+    steps.length === entries.length, "단계가 변경됐습니다. 다시 열어 주세요.");
+  let prev = "";
+  steps.forEach((step,i)=>{
+    const row = entries[i];
+    check(row.id === step.id && row.before === (step.planned || "") && row.title === step.title,
+      "단계 또는 일정이 변경됐습니다. 다시 열어 주세요.");
+    const date = row.date;
+    if(date === "") return;
+    check(typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      Number.isFinite(Date.parse(date)) && plus(date,0) === date,"날짜를 확인하세요.");
+    check(date >= prev, "예정일을 단계 순서대로 지정해 주세요.");
+    if(today && !row.fixed) check(date >= today, "AI가 지난 날짜를 제안했습니다. 다시 시도하세요.");
+    prev = date;
+  });
+  return steps;
+}
 export function run(s, op, ai) {
   const { type, id, key, at, p = {} } = op,
     d = day(at);
@@ -283,6 +302,13 @@ export function run(s, op, ai) {
       if (type === "finish" && ["프로젝트", "포트폴리오"].includes(g.category))
         pay(s, key + ":goal", g.category === "프로젝트" ? 8 : 10, g.title, at);
       break;
+    case "schedule": {
+      validateDates(check(g),p.entries).forEach((step,i)=>{
+        if(p.entries[i].date) step.planned=p.entries[i].date;
+        else delete step.planned;
+      });
+      break;
+    }
     case "step": {
       check(g.state === "active");
       let a = g.steps,

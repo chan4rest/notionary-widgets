@@ -55,12 +55,12 @@ export function mountRoadmap({by,esc,read}) {
       return `<div class="point ${step.done?"passed":i===current?"current":""}" data-step="${esc(step.id)}" ${i===current?'aria-current="step"':""}>
         <div class="dot" aria-label="${status}">${step.done?"✓":""}</div>
         <div>${esc(step.title)}</div>
-        ${step.done?`<small>완료 ${esc(fmt(step.done))}</small>`:""}
+        ${step.done?`<small>완료 ${esc(fmt(step.done))}</small>`:step.planned?`<small>예정 ${esc(fmt(step.planned))}</small>`:""}
       </div>`;
     }).join("");
     detail.innerHTML=`<div class="mapSummary">
       <div><div class="mapTitle">${icon("book")}<strong>${esc(g.title)}</strong><small>${labels[g.state]||"기타"}</small></div>
-      ${g.description||g.deadline?`<p>${esc(g.description)} ${g.deadline?`<span>마감 ${esc(fmt(g.deadline))}</span>`:""}</p>`:""}</div>
+      <p>${g.deadline?`<span>마감 ${esc(fmt(g.deadline))}</span>`:""} ${current>=0?`<button class="schedule" data-a="schedule" data-k="${esc(g.id)}">일정 설정</button>`:""}</p></div>
       <div class="meter"><strong>${percent}%</strong><progress aria-label="단계 진행률" max="100" value="${percent}"></progress>${done} / ${steps.length}</div>
       </div>
       ${steps.length?`<div class="track" tabindex="0" aria-label="마일스톤 순서">${line}</div>`:'<div class="mapEmpty">등록된 단계가 없습니다.</div>'}
@@ -83,6 +83,7 @@ export function mountRoadmap({by,esc,read}) {
   filter.onchange=()=>{list.scrollTop=0;render()};
   function show(on){
     root.hidden=!on;
+    root.parentElement.classList.toggle("returning",!on);
     root.parentElement.classList.toggle("mapping",on);
     render();
     by(on?"toBoard":"toMap").focus({preventScroll:true});

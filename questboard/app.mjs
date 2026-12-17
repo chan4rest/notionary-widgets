@@ -1,12 +1,12 @@
-import { mountRoadmap } from "./roadmap.mjs?v=8";
-import { day, plus, visible, today, count } from "./core.mjs";
+import { mountRoadmap } from "./roadmap.mjs?v=10";
+import { validateDates, day, plus, visible, today, count } from "./core.mjs";
 import {
   state as s,
   data,
   commit,
   flush,
   demo,
-  login,
+  remote, login,
   token,
   busy,
   refresh,
@@ -69,7 +69,7 @@ function popup(h, body, submit) {
     body;
   if (!dialog.open) dialog.show();
   $("section").inert = true;
-  $("article").inert = true;
+  by("roadmap").inert = $("article").inert = true;
   dialog.scrollTop = 0;
   if (submit)
     $("dialog form").onsubmit = (e) => {
@@ -80,7 +80,7 @@ function popup(h, body, submit) {
 function close() {
   dialog.close();
   $("section").inert = false;
-  $("article").inert = false;
+  by("roadmap").inert = $("article").inert = false;
   if (draft && tab === "list") title.focus({ preventScroll: true });
 }
 let yes;
@@ -490,6 +490,49 @@ function manage() {
   );
 }
 by("manage").onclick = manage;
+function editSchedule(g) {
+  const entries = g.steps.filter(x=>!x.done).map(x=>({
+    id:x.id, title:x.title, before:x.planned||"", date:x.planned||""
+  }));
+  const back = roadmap.visible()?close:goals;
+  popup("마일스톤 일정", '<form class="dates">'+
+    entries.map((row,i)=>'<div><label for="date'+i+'">'+esc(row.title)+'</label>'+
+      '<input type="date" id="date'+i+'" value="'+esc(row.date)+'">'+
+      '<button type="button" title="예정일 지우기" aria-label="'+esc(row.title)+' 예정일 지우기">×</button></div>').join("")+
+    '<footer><button type="button" id="plan">AI로 빈 날짜 제안</button><button>일정 저장</button></footer>'+
+    '<output role="status"></output></form>',()=>{
+      try {
+        const rows=read();
+        validateDates(g,rows);
+        act("schedule",g.id,{entries:rows},back);
+      } catch(e){msg.textContent=e.message}
+    });
+  const form=$(".dates"), msg=form.querySelector("output");
+  const read=()=>entries.map((row,i)=>({...row,date:by("date"+i).value}));
+  const info=()=>msg.textContent=g.deadline && read().some(x=>x.date>g.deadline)
+    ?"목표 마감일("+g.deadline+") 이후 일정이 있습니다."
+    :"예정일은 선택 사항입니다. 저장 전까지 변경되지 않습니다.";
+  form.oninput=info;
+  info();
+  all(".dates div button").forEach((b,i)=>b.onclick=()=>{by("date"+i).value="";info()});
+  by("plan").onclick=async()=>{
+    try {
+      const rows=read();
+      validateDates(g,rows);
+      if(!rows.some(x=>!x.date)) throw Error("제안받을 날짜를 먼저 비워 주세요.");
+      if(demo||!navigator.onLine) throw Error("AI 제안은 온라인 연결이 필요합니다.");
+      form.inert=true;
+      msg.textContent="AI가 목표 설명과 마감일을 검토하고 있습니다…";
+      const result=await remote({type:"planDates",id:crypto.randomUUID(),at:Date.now(),key:g.id,p:{entries:rows}});
+      if(!dialog.open||!form.isConnected)return;
+      validateDates(g,result.entries);
+      rows.forEach((r,i)=>{if(!r.date)by("date"+i).value=result.entries[i].date});
+      info();
+      msg.textContent="AI 제안 · "+msg.textContent;
+    } catch(e){msg.textContent=e.message}
+    finally {form.inert=false}
+  };
+}
 function goals() {
   function card(g) {
     let n = g.steps.filter((x) => x.done).length,
@@ -523,6 +566,7 @@ function goals() {
           (opened.has(k) ? "▴" : "▾"),
         k,
       ) +
+      (active && n<j ? btn("schedule","일정 설정",k) : "") +
       (opened.has(k)
         ? "<div>" +
           g.steps
@@ -531,7 +575,7 @@ function goals() {
               return (
                 '<div class="flex"><span class="grow">' +
                 (x.done ? "✓ " : i === n ? "◆ " : "◇ ") +
-                esc(x.title) +
+                esc(x.title) + (x.planned ? " · "+esc(x.planned) : "") +
                 "</span>" +
                 (!active || x.done
                   ? ""
@@ -642,6 +686,7 @@ document.onclick = (e) => {
     return send();
   }
   switch (a) {
+    case "schedule": return editSchedule(g);
     case "close":
       if (demo || token()) return close();
       return;
